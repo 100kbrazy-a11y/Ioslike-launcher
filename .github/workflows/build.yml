@@ -1,0 +1,63 @@
+# Builds the launcher on GitHub's machines (this is where the real liquid glass library gets compiled in)
+# and publishes ioslike-launcher.apk.
+#   Latest APK: https://github.com/<you>/ioslike-launcher/releases/latest/download/ioslike-launcher.apk
+# The APK is signed with signing/release.jks, so each new build installs over the last one.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Compile
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk || { echo "::error::No APK was made; see the log above"; exit 1; }
+
+      - name: Sign ioslike-launcher.apk
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks signing/release.jks --ks-pass file:signing/keystore.pass \
+            --ks-key-alias ioslike --out ioslike-launcher.apk aligned.apk
+          "$BT/apksigner" verify ioslike-launcher.apk
+          ls -lh ioslike-launcher.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ioslike-launcher-apk
+          path: ioslike-launcher.apk
+          retention-days: 30
+
+      - name: Publish the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Build ${{ github.run_number }} ($(git log -1 --format=%h)). On your Android phone open https://github.com/${{ github.repository }}/releases/latest/download/ioslike-launcher.apk and install it, then press Home and pick this launcher."
+          if gh release view apk >/dev/null 2>&1; then
+            gh release upload apk ioslike-launcher.apk --clobber
+            gh release edit apk --title "iOS-like Launcher" --notes "$notes" --latest
+          else
+            gh release create apk ioslike-launcher.apk --title "iOS-like Launcher" --notes "$notes" --latest
+          fi

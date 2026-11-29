@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.ioslike.launcher'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.ioslike.launcher'
+        minSdk 24            // the liquid glass library needs Android 7.0+
+        // 32 on purpose: apps targeting 33+ can't read the system wallpaper with a plain photo permission,
+        // and the launcher needs that to make its own copy for the glass to bend.
+        targetSdk 32
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'com.github.QWEA0:liquidglass:2.0.11'
+}
